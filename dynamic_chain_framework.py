@@ -126,7 +126,11 @@ class DynamicFramework:
         # 显示选择菜单
         selected_choice = self._show_menu()
 
-        if selected_choice is not None:
+        if selected_choice == -1:
+            # 用户选择返回，已经pop_node，继续显示当前node
+            self.next()
+            return
+        elif selected_choice is not None:
             choice = self.current_node.choices[selected_choice]
 
             # 记录选择历史
@@ -175,6 +179,13 @@ class DynamicFramework:
         """curses主循环"""
         self.stdscr = stdscr
         curses.curs_set(0)
+        
+        # Enable keypad mode for special keys (important for Windows)
+        stdscr.keypad(True)
+        # Ensure blocking input mode
+        stdscr.nodelay(False)
+        # Set timeout to avoid input lag
+        stdscr.timeout(-1)
 
         # 检查终端是否支持颜色
         if curses.has_colors():
@@ -222,7 +233,9 @@ class DynamicFramework:
 
             # 显示操作提示
             help_y = len(choices) + 4
-            help_text = "使用 ↑↓ 选择，Enter 确认，q 退出"
+            help_text = "使用 ↑↓/k/j 选择，Enter 确认，q 退出"
+            if self.node_stack:
+                help_text += "，b 返回"
             self.stdscr.addstr(help_y, 0, help_text)
 
             # 显示上下文信息（简化版）
@@ -233,21 +246,32 @@ class DynamicFramework:
             self.stdscr.refresh()
 
             # 处理键盘输入
-            key = self.stdscr.getch()
+            try:
+                key = self.stdscr.getch()
+            except:
+                continue
 
-            if key == curses.KEY_UP:
+            # Handle UP arrow (support multiple key codes for Windows compatibility)
+            # Windows curses may return different codes
+            if key == curses.KEY_UP or key == ord('k') or key == ord('K') or key == 450:
                 self.current_choice = max(0, self.current_choice - 1)
-            elif key == curses.KEY_DOWN:
+                continue
+            # Handle DOWN arrow (support multiple key codes for Windows compatibility)
+            elif key == curses.KEY_DOWN or key == ord('j') or key == ord('J') or key == 456:
                 self.current_choice = min(len(choices) - 1, self.current_choice + 1)
-            elif key == ord('\n') or key == ord('\r'):
+                continue
+            # Handle ENTER
+            elif key == ord('\n') or key == ord('\r') or key == curses.KEY_ENTER or key == 10 or key == 13:
                 return self.current_choice
-            elif key == ord('q'):
+            # Handle quit
+            elif key == ord('q') or key == ord('Q'):
                 return None
-            elif key == ord('b'):
+            # Handle back
+            elif key == ord('b') or key == ord('B'):
                 # 返回上一个node
                 if self.pop_node():
                     return -1  # 特殊返回值表示返回
-                break
+                return None
 
     def _show_message(self, message: str):
         """显示消息"""
